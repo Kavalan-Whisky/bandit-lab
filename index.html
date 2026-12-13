@@ -1,0 +1,623 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>多臂老虎機實驗室 Bandit Lab</title>
+<meta name="description" content="互動式多臂老虎機（Multi-Armed Bandit）實驗室：ε-greedy、UCB1、Thompson 抽樣、Softmax 策略模擬、累積後悔值與蒙地卡羅策略比較。">
+<style>
+  :root{
+    --bg:#0e1220; --card:#171d31; --card2:#1e2742; --line:#2b3657;
+    --text:#e8ecf7; --muted:#9aa7c7; --accent:#ffb020; --accent2:#4cc9f0;
+    --good:#3ddc84; --bad:#ff6b6b; --radius:14px;
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font-family:system-ui,-apple-system,"Segoe UI","PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;
+    line-height:1.55;font-size:16px}
+  .wrap{max-width:960px;margin:0 auto;padding:16px 14px 40px}
+  header{padding:22px 4px 8px}
+  h1{font-size:1.7rem;margin:0 0 6px;letter-spacing:.02em}
+  h1 .en{color:var(--accent);font-size:1.05rem;display:block;font-weight:600;letter-spacing:.14em;text-transform:uppercase}
+  .sub{color:var(--muted);margin:0}
+  section{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+    padding:16px;margin-top:16px}
+  h2{font-size:1.12rem;margin:0 0 4px}
+  h2 .step{display:inline-block;background:var(--accent);color:#1a1400;border-radius:50%;
+    width:1.5em;height:1.5em;line-height:1.5em;text-align:center;font-size:.85em;margin-right:.45em;vertical-align:.08em}
+  .hint{color:var(--muted);font-size:.9rem;margin:2px 0 12px}
+  .arm-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap}
+  .arm-row:last-of-type{border-bottom:none}
+  .arm-dot{width:14px;height:14px;border-radius:50%;flex:none}
+  .arm-name{font-weight:700;min-width:4.2em}
+  .arm-row input[type=range]{flex:1 1 120px;accent-color:var(--accent);min-height:32px}
+  .arm-row input[type=number]{width:5.2em;background:var(--card2);color:var(--text);
+    border:1px solid var(--line);border-radius:8px;padding:8px;font-size:1rem}
+  .best-tag{background:var(--good);color:#04240f;font-size:.78rem;font-weight:700;
+    border-radius:99px;padding:2px 9px}
+  button{background:var(--card2);color:var(--text);border:1px solid var(--line);
+    border-radius:10px;padding:10px 16px;font-size:1rem;cursor:pointer;min-height:44px}
+  button:active{transform:translateY(1px)}
+  button.primary{background:var(--accent);color:#1a1400;border-color:var(--accent);font-weight:800}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .btn-row{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+  .grid{display:grid;grid-template-columns:1fr;gap:12px}
+  @media(min-width:640px){.grid{grid-template-columns:1fr 1fr}.grid3{grid-template-columns:1fr 1fr 1fr}}
+  label.field{display:block;font-size:.92rem;color:var(--muted)}
+  label.field input,label.field select{display:block;width:100%;margin-top:5px;background:var(--card2);
+    color:var(--text);border:1px solid var(--line);border-radius:8px;padding:10px;font-size:1rem;min-height:44px}
+  .formula{background:var(--card2);border:1px solid var(--line);border-radius:10px;
+    padding:10px 12px;font-size:.92rem;margin-top:12px;overflow-x:auto}
+  .formula code{color:var(--accent2);font-family:ui-monospace,Menlo,Consolas,monospace}
+  .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:14px}
+  @media(min-width:640px){.stats{grid-template-columns:repeat(4,1fr)}}
+  .stat{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .stat .k{color:var(--muted);font-size:.82rem}
+  .stat .v{font-size:1.3rem;font-weight:800;font-variant-numeric:tabular-nums}
+  canvas.chart{width:100%;height:auto;display:block;background:#10162a;border:1px solid var(--line);
+    border-radius:10px;margin-top:14px}
+  .bar-row{display:grid;grid-template-columns:4.6em 1fr 6.4em;align-items:center;gap:10px;margin:8px 0;font-size:.92rem}
+  .bar-track{background:var(--card2);border-radius:99px;height:18px;overflow:hidden}
+  .bar-fill{height:100%;border-radius:99px;transition:width .3s}
+  .bar-val{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;margin-top:12px;font-size:.94rem}
+  th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums}
+  th:first-child,td:first-child{text-align:left}
+  th{color:var(--muted);font-weight:600}
+  .winner{color:var(--good);font-weight:800}
+  .note{color:var(--muted);font-size:.88rem;margin-top:10px}
+  footer{color:var(--muted);font-size:.86rem;margin-top:26px;padding:0 4px;line-height:1.7}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1><span class="en">Multi-Armed Bandit Lab</span>多臂老虎機實驗室</h1>
+    <p class="sub">面前有好幾台吃角子老虎機，每台中獎率不同但你不知道。如何在「探索未知」與「利用已知」之間取捨，才能在有限次數內贏最多？親手調參數、跑模擬、看後悔值（regret）曲線。</p>
+  </header>
+
+  <section aria-labelledby="h-arms">
+    <h2 id="h-arms"><span class="step">1</span>設定老虎機（臂）</h2>
+    <p class="hint">每支臂拉下後以機率 p 給 1 分、否則 0 分（Bernoulli 獎勵）。真實機率只有你（實驗者）看得到，策略本身不知道。</p>
+    <div id="armList"></div>
+    <div class="btn-row">
+      <button type="button" id="addArmBtn">＋ 新增一支臂</button>
+      <button type="button" data-preset="classic">範例：經典差距</button>
+      <button type="button" data-preset="close">範例：難分軒輊</button>
+      <button type="button" data-preset="many">範例：十支臂</button>
+    </div>
+  </section>
+
+  <section aria-labelledby="h-strategy">
+    <h2 id="h-strategy"><span class="step">2</span>選擇策略與探索參數</h2>
+    <div class="grid">
+      <label class="field">策略
+        <select id="strategySel">
+          <option value="epsilon">ε-greedy（ε-貪婪）</option>
+          <option value="ucb" selected>UCB1（信賴上界）</option>
+          <option value="thompson">Thompson 抽樣（Beta–Bernoulli）</option>
+          <option value="softmax">Softmax（Boltzmann）</option>
+        </select>
+      </label>
+      <label class="field">總步數 T（拉桿次數）
+        <input type="number" id="stepsInput" value="1000" min="10" max="100000" step="10">
+      </label>
+      <label class="field">隨機種子（seed，相同種子可重現）
+        <input type="number" id="seedInput" value="42" min="0" step="1">
+      </label>
+    </div>
+
+    <div id="params-epsilon" class="grid params hidden" style="margin-top:12px">
+      <label class="field">ε（探索機率 0–1）
+        <input type="number" id="epsInput" value="0.1" min="0" max="1" step="0.01">
+      </label>
+      <label class="field">ε 衰減係數 k（0 = 固定 ε；ε<sub>t</sub> = ε/(1+k·t)）
+        <input type="number" id="epsDecayInput" value="0" min="0" step="0.001">
+      </label>
+    </div>
+    <div id="params-ucb" class="grid params" style="margin-top:12px">
+      <label class="field">探索係數 c（經典 UCB1 取 √2 ≈ 1.414）
+        <input type="number" id="ucbCInput" value="1.414" min="0" step="0.05">
+      </label>
+    </div>
+    <div id="params-thompson" class="grid params hidden" style="margin-top:12px">
+      <label class="field">先驗 α₀（Beta 先驗，預設 1）
+        <input type="number" id="alphaInput" value="1" min="0.01" step="0.1">
+      </label>
+      <label class="field">先驗 β₀（Beta 先驗，預設 1）
+        <input type="number" id="betaInput" value="1" min="0.01" step="0.1">
+      </label>
+    </div>
+    <div id="params-softmax" class="grid params hidden" style="margin-top:12px">
+      <label class="field">溫度 τ（越小越貪婪、越大越隨機）
+        <input type="number" id="tauInput" value="0.1" min="0.001" step="0.01">
+      </label>
+    </div>
+
+    <div class="formula" id="formulaBox"></div>
+
+    <div class="btn-row">
+      <button type="button" class="primary" id="runBtn">▶ 執行模擬</button>
+      <button type="button" id="replayBtn" disabled>🎬 動畫重播</button>
+      <button type="button" id="stopReplayBtn" class="hidden">⏹ 停止重播</button>
+    </div>
+
+    <div class="stats" id="runStats">
+      <div class="stat"><div class="k">總獎勵</div><div class="v" id="statReward">—</div></div>
+      <div class="stat"><div class="k">累積後悔值 regret</div><div class="v" id="statRegret">—</div></div>
+      <div class="stat"><div class="k">全知者期望獎勵 T·p*</div><div class="v" id="statOracle">—</div></div>
+      <div class="stat"><div class="k">拉到最佳臂比例</div><div class="v" id="statBestShare">—</div></div>
+    </div>
+
+    <canvas class="chart" id="regretChart" width="880" height="360" aria-label="累積後悔值曲線圖"></canvas>
+    <p class="note">上圖：累積後悔值隨步數的變化。曲線越平、越低越好——平坦代表策略已鎖定最佳臂、幾乎不再犯錯；直線上升代表還在亂拉（例如 ε 固定不衰減時，後悔值會以固定速率線性成長）。</p>
+
+    <h3 style="margin:18px 0 4px;font-size:1rem">各臂拉桿次數分布</h3>
+    <div id="pullBars"><p class="note">尚未執行模擬。</p></div>
+  </section>
+
+  <section aria-labelledby="h-mc">
+    <h2 id="h-mc"><span class="step">3</span>蒙地卡羅策略大對決</h2>
+    <p class="hint">單次模擬運氣成分很大。這裡用目前的臂設定與各策略參數，把四種策略各跑很多次（每輪四策略共用同一個種子配對比較），比較平均後悔值。</p>
+    <div class="grid">
+      <label class="field">每種策略重複次數
+        <input type="number" id="mcRunsInput" value="200" min="10" max="5000" step="10">
+      </label>
+      <label class="field">每次步數 T
+        <input type="number" id="mcStepsInput" value="1000" min="10" max="20000" step="10">
+      </label>
+    </div>
+    <div class="btn-row">
+      <button type="button" class="primary" id="mcBtn">⚔️ 開始對決</button>
+    </div>
+    <div id="mcResult"><p class="note">尚未執行。提示：把臂機率拉近（例如 0.52 vs 0.50）或步數拉長，策略差距會更明顯。</p></div>
+  </section>
+
+  <section aria-labelledby="h-about">
+    <h2 id="h-about">模型假設與簡化說明</h2>
+    <ul class="note" style="padding-left:1.2em;line-height:1.8">
+      <li>獎勵為 Bernoulli（0/1），各臂機率固定不變（stationary）、彼此獨立；沒有上下文（context）資訊。</li>
+      <li>「後悔值」採<strong>期望後悔（pseudo-regret）</strong>：每步以 p* − p<sub>所選臂</sub> 累加，而非用實際隨機獎勵計算，因此曲線較平滑、便於比較策略。</li>
+      <li>ε-greedy 與 Softmax 對「尚未拉過的臂」經驗平均以 0 計；UCB1 會先把每支臂各拉一次；Thompson 抽樣以 Beta(α₀, β₀) 為先驗、每次依後驗抽樣選臂。</li>
+      <li>隨機數由種子化的 mulberry32 產生器提供，相同種子與設定必定重現相同結果；這是教學用偽隨機，不適合密碼學用途。</li>
+      <li>蒙地卡羅比較中，四種策略在同一輪共用種子，但各策略消耗隨機數的方式不同，屬「配對種子」而非完全相同的隨機環境。</li>
+    </ul>
+  </section>
+
+  <footer>
+    <p>免責聲明：本頁面僅供教育與學習用途，模擬結果不構成任何投資、博弈或商業決策建議。真實世界的獎勵分布通常更複雜（會漂移、有上下文、非二元），請勿直接套用本頁結論。</p>
+  </footer>
+</div>
+
+<script>
+(function(){
+'use strict';
+/* ---------- seeded RNG & distributions ---------- */
+function mulberry32(seed){
+  var a = seed >>> 0;
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function randn(rng){ // Box–Muller
+  var u = 0, v = 0;
+  while(u === 0) u = rng();
+  while(v === 0) v = rng();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+function randGamma(shape, rng){ // Marsaglia–Tsang
+  if(shape < 1){
+    var u = rng();
+    return randGamma(shape + 1, rng) * Math.pow(u, 1 / shape);
+  }
+  var d = shape - 1/3, c = 1 / Math.sqrt(9 * d);
+  while(true){
+    var x = randn(rng), v = 1 + c * x;
+    if(v <= 0) continue;
+    v = v * v * v;
+    var u2 = rng();
+    if(u2 < 1 - 0.0331 * x * x * x * x) return d * v;
+    if(Math.log(u2) < 0.5 * x * x + d * (1 - v + Math.log(v))) return d * v;
+  }
+}
+function randBeta(a, b, rng){
+  var x = randGamma(a, rng), y = randGamma(b, rng);
+  return x / (x + y);
+}
+
+/* ---------- core simulation ---------- */
+var STRATEGIES = ['epsilon','ucb','thompson','softmax'];
+var STRATEGY_NAMES = {epsilon:'ε-greedy', ucb:'UCB1', thompson:'Thompson 抽樣', softmax:'Softmax'};
+
+function argmaxRandom(values, rng){ // ties broken uniformly at random
+  var best = -Infinity, i;
+  for(i = 0; i < values.length; i++) if(values[i] > best) best = values[i];
+  var ties = [];
+  for(i = 0; i < values.length; i++) if(values[i] === best) ties.push(i);
+  return ties[Math.floor(rng() * ties.length)];
+}
+
+/*
+  opts: {probs:[...], strategy, steps, seed,
+         epsilon, epsilonDecay, ucbC, tau, alpha0, beta0}
+  returns counts, rewards, regretSeries (pseudo-regret), pulls, ...
+*/
+function simulate(opts){
+  var probs = opts.probs.slice();
+  var K = probs.length;
+  var steps = Math.max(0, Math.floor(opts.steps));
+  var rng = mulberry32(opts.seed >>> 0);
+  var strategy = opts.strategy;
+  var epsilon = opts.epsilon != null ? opts.epsilon : 0.1;
+  var epsilonDecay = opts.epsilonDecay != null ? opts.epsilonDecay : 0;
+  var ucbC = opts.ucbC != null ? opts.ucbC : Math.SQRT2;
+  var tau = opts.tau != null ? opts.tau : 0.1;
+  var alpha0 = opts.alpha0 != null ? opts.alpha0 : 1;
+  var beta0 = opts.beta0 != null ? opts.beta0 : 1;
+
+  var muStar = Math.max.apply(null, probs);
+  var bestArm = probs.indexOf(muStar);
+  var counts = new Array(K).fill(0);
+  var rewardSum = new Array(K).fill(0);
+  var alphas = new Array(K).fill(alpha0);
+  var betas = new Array(K).fill(beta0);
+  var pulls = new Array(steps);
+  var regretSeries = new Array(steps);
+  var totalReward = 0, regret = 0;
+
+  function mean(i){ return counts[i] > 0 ? rewardSum[i] / counts[i] : 0; }
+
+  for(var t = 0; t < steps; t++){
+    var arm, i;
+    if(strategy === 'epsilon'){
+      var epsT = epsilon / (1 + epsilonDecay * t);
+      if(rng() < epsT){
+        arm = Math.floor(rng() * K);
+      } else {
+        var means = [];
+        for(i = 0; i < K; i++) means.push(mean(i));
+        arm = argmaxRandom(means, rng);
+      }
+    } else if(strategy === 'ucb'){
+      arm = -1;
+      for(i = 0; i < K; i++){ if(counts[i] === 0){ arm = i; break; } }
+      if(arm === -1){
+        var scores = [];
+        for(i = 0; i < K; i++){
+          scores.push(mean(i) + ucbC * Math.sqrt(Math.log(t) / counts[i]));
+        }
+        arm = argmaxRandom(scores, rng);
+      }
+    } else if(strategy === 'thompson'){
+      var samples = [];
+      for(i = 0; i < K; i++) samples.push(randBeta(alphas[i], betas[i], rng));
+      arm = argmaxRandom(samples, rng);
+    } else if(strategy === 'softmax'){
+      var weights = [], sum = 0;
+      for(i = 0; i < K; i++){
+        var w = Math.exp(mean(i) / tau);
+        weights.push(w); sum += w;
+      }
+      var r = rng() * sum, acc = 0;
+      arm = K - 1;
+      for(i = 0; i < K; i++){ acc += weights[i]; if(r < acc){ arm = i; break; } }
+    } else {
+      throw new Error('unknown strategy: ' + strategy);
+    }
+
+    var reward = rng() < probs[arm] ? 1 : 0;
+    counts[arm]++;
+    rewardSum[arm] += reward;
+    totalReward += reward;
+    if(reward === 1) alphas[arm]++; else betas[arm]++;
+    regret += muStar - probs[arm];
+    pulls[t] = arm;
+    regretSeries[t] = regret;
+  }
+
+  var empiricalMeans = counts.map(function(n, i){ return n > 0 ? rewardSum[i] / n : 0; });
+  return {
+    probs: probs, strategy: strategy, steps: steps, seed: opts.seed,
+    counts: counts, rewardSum: rewardSum, empiricalMeans: empiricalMeans,
+    totalReward: totalReward, finalRegret: regret, regretSeries: regretSeries,
+    pulls: pulls, bestArm: bestArm, muStar: muStar,
+    oracleExpected: steps * muStar,
+    bestPullShare: steps > 0 ? counts[bestArm] / steps : 0
+  };
+}
+
+/* Monte Carlo comparison: same seed per run across strategies (paired). */
+function monteCarlo(opts){
+  var runs = Math.max(1, Math.floor(opts.runs));
+  var results = {};
+  STRATEGIES.forEach(function(s){
+    var regrets = [], rewards = [], shares = [];
+    for(var r = 0; r < runs; r++){
+      var seed = (opts.seed + r * 7919) >>> 0;
+      var res = simulate({
+        probs: opts.probs, strategy: s, steps: opts.steps, seed: seed,
+        epsilon: opts.epsilon, epsilonDecay: opts.epsilonDecay,
+        ucbC: opts.ucbC, tau: opts.tau, alpha0: opts.alpha0, beta0: opts.beta0
+      });
+      regrets.push(res.finalRegret);
+      rewards.push(res.totalReward);
+      shares.push(res.bestPullShare);
+    }
+    function meanSd(xs){
+      var m = xs.reduce(function(a,b){return a+b;},0) / xs.length;
+      var v = xs.reduce(function(a,b){return a+(b-m)*(b-m);},0) / xs.length;
+      return {mean:m, sd:Math.sqrt(v)};
+    }
+    var rg = meanSd(regrets), rw = meanSd(rewards), sh = meanSd(shares);
+    results[s] = {
+      strategy: s, runs: runs,
+      meanRegret: rg.mean, sdRegret: rg.sd,
+      meanReward: rw.mean, sdReward: rw.sd,
+      meanBestShare: sh.mean
+    };
+  });
+  return results;
+}
+
+/* ---------- UI state ---------- */
+var COLORS = ['#ffb020','#4cc9f0','#3ddc84','#ff6b6b','#c77dff','#ffd60a','#06d6a0','#f72585','#90e0ef','#e0aaff'];
+var state = {
+  probs: [0.3, 0.5, 0.7, 0.45],
+  lastResult: null,
+  replayTimer: null
+};
+var PRESETS = {
+  classic: [0.3, 0.5, 0.7, 0.45],
+  close:   [0.50, 0.52, 0.48, 0.51],
+  many:    [0.2, 0.35, 0.4, 0.55, 0.6, 0.45, 0.75, 0.5, 0.3, 0.65]
+};
+var FORMULAS = {
+  epsilon: '以機率 ε 隨機選臂（探索），否則選經驗平均最高者（利用）。ε<sub>t</sub> = ε/(1+k·t)。<code>arm = rand&lt;ε ? random : argmax(mean)</code>',
+  ucb: '每臂先各拉一次，之後選「經驗平均 + 探索獎勵」最大者，獎勵隨拉桿次數增加而縮小。<code>score = mean + c·√(ln t / n)</code>',
+  thompson: '每臂維護 Beta(α, β) 後驗（成功 α+1、失敗 β+1），每步從各後驗抽一個樣本、選最大者。探索幅度自動依不確定性調整。',
+  softmax: '依經驗平均的 Boltzmann 分布抽選：<code>P(arm) ∝ exp(mean/τ)</code>。τ 越小越集中於目前最佳臂。'
+};
+
+function $(id){ return document.getElementById(id); }
+function fmt(x, digits){
+  if(x == null || !isFinite(x)) return '—';
+  return Number(x).toFixed(digits == null ? 2 : digits);
+}
+
+function renderArms(){
+  var list = $('armList');
+  list.innerHTML = '';
+  var muStar = Math.max.apply(null, state.probs);
+  state.probs.forEach(function(p, i){
+    var row = document.createElement('div');
+    row.className = 'arm-row';
+    var isBest = p === muStar;
+    row.innerHTML =
+      '<span class="arm-dot" style="background:' + COLORS[i % COLORS.length] + '"></span>' +
+      '<span class="arm-name">臂 ' + (i + 1) + '</span>' +
+      '<input type="range" min="0" max="1" step="0.01" value="' + p + '" aria-label="臂 ' + (i+1) + ' 中獎率滑桿">' +
+      '<input type="number" min="0" max="1" step="0.01" value="' + p + '" aria-label="臂 ' + (i+1) + ' 中獎率">' +
+      (isBest ? '<span class="best-tag">最佳臂</span>' : '') +
+      '<button type="button" class="remove-arm" aria-label="移除臂 ' + (i+1) + '"' +
+        (state.probs.length <= 2 ? ' disabled' : '') + '>✕</button>';
+    var range = row.querySelector('input[type=range]');
+    var num = row.querySelector('input[type=number]');
+    function setProb(v){
+      v = Math.min(1, Math.max(0, isNaN(v) ? 0 : v));
+      state.probs[i] = Math.round(v * 1000) / 1000;
+      renderArms();
+    }
+    range.addEventListener('input', function(){ setProb(parseFloat(range.value)); });
+    num.addEventListener('change', function(){ setProb(parseFloat(num.value)); });
+    row.querySelector('.remove-arm').addEventListener('click', function(){
+      if(state.probs.length > 2){ state.probs.splice(i, 1); renderArms(); }
+    });
+    list.appendChild(row);
+  });
+  $('addArmBtn').disabled = state.probs.length >= 10;
+}
+
+function readParams(){
+  return {
+    epsilon: parseFloat($('epsInput').value),
+    epsilonDecay: parseFloat($('epsDecayInput').value),
+    ucbC: parseFloat($('ucbCInput').value),
+    tau: Math.max(0.001, parseFloat($('tauInput').value) || 0.1),
+    alpha0: Math.max(0.01, parseFloat($('alphaInput').value) || 1),
+    beta0: Math.max(0.01, parseFloat($('betaInput').value) || 1)
+  };
+}
+
+function drawRegretChart(series, upto){
+  var canvas = $('regretChart');
+  var ctx = canvas && canvas.getContext ? canvas.getContext('2d') : null;
+  if(!ctx) return; // jsdom / no canvas: skip silently
+  var W = canvas.width, H = canvas.height;
+  var padL = 56, padR = 14, padT = 16, padB = 34;
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#10162a'; ctx.fillRect(0, 0, W, H);
+  if(!series || series.length === 0){
+    ctx.fillStyle = '#9aa7c7'; ctx.font = '15px system-ui';
+    ctx.fillText('執行模擬後在此顯示累積後悔值曲線', padL, H / 2);
+    return;
+  }
+  var n = series.length;
+  var k = upto == null ? n : Math.max(1, Math.min(n, upto));
+  var maxY = Math.max(series[n - 1], 1) * 1.08;
+  function X(t){ return padL + (W - padL - padR) * (n === 1 ? 0 : t / (n - 1)); }
+  function Y(v){ return H - padB - (H - padT - padB) * (v / maxY); }
+  // grid + axes labels
+  ctx.strokeStyle = '#2b3657'; ctx.fillStyle = '#9aa7c7';
+  ctx.font = '12px system-ui'; ctx.lineWidth = 1;
+  for(var g = 0; g <= 4; g++){
+    var v = maxY * g / 4, y = Y(v);
+    ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(W - padR, y); ctx.stroke();
+    ctx.textAlign = 'right'; ctx.fillText(fmt(v, v < 10 ? 1 : 0), padL - 6, y + 4);
+  }
+  ctx.textAlign = 'center';
+  ctx.fillText('0', X(0), H - 12);
+  ctx.fillText('步數 t = ' + n, X(n - 1) - 24, H - 12);
+  ctx.textAlign = 'left';
+  ctx.fillText('累積後悔值', padL, 14);
+  // curve (downsample for speed)
+  var stride = Math.max(1, Math.floor(k / 900));
+  ctx.strokeStyle = '#ffb020'; ctx.lineWidth = 2.4; ctx.beginPath();
+  for(var t = 0; t < k; t += stride){
+    if(t === 0) ctx.moveTo(X(t), Y(series[t])); else ctx.lineTo(X(t), Y(series[t]));
+  }
+  ctx.lineTo(X(k - 1), Y(series[k - 1]));
+  ctx.stroke();
+  // endpoint dot
+  ctx.fillStyle = '#ffb020';
+  ctx.beginPath(); ctx.arc(X(k - 1), Y(series[k - 1]), 4, 0, Math.PI * 2); ctx.fill();
+}
+
+function renderPullBars(result, upto){
+  var box = $('pullBars');
+  var counts = result.counts;
+  if(upto != null){
+    counts = new Array(result.probs.length).fill(0);
+    for(var t = 0; t < upto; t++) counts[result.pulls[t]]++;
+  }
+  var total = counts.reduce(function(a,b){return a+b;},0) || 1;
+  var maxCount = Math.max.apply(null, counts.concat([1]));
+  box.innerHTML = '';
+  result.probs.forEach(function(p, i){
+    var row = document.createElement('div');
+    row.className = 'bar-row';
+    row.innerHTML =
+      '<span>臂 ' + (i + 1) + (i === result.bestArm ? ' ★' : '') + '</span>' +
+      '<div class="bar-track"><div class="bar-fill" style="width:' +
+        (counts[i] / maxCount * 100) + '%;background:' + COLORS[i % COLORS.length] + '"></div></div>' +
+      '<span class="bar-val">' + counts[i] + ' 次 (' + fmt(counts[i] / total * 100, 1) + '%)</span>';
+    box.appendChild(row);
+  });
+  var note = document.createElement('p');
+  note.className = 'note';
+  note.textContent = '★ = 真實最佳臂（p = ' + fmt(result.muStar, 2) + '）。經驗平均：' +
+    result.empiricalMeans.map(function(m, i){ return '臂' + (i+1) + ' ' + fmt(m, 3); }).join('、') + '。';
+  box.appendChild(note);
+}
+
+function showResult(result, upto){
+  var partial = upto != null && upto < result.steps;
+  $('statReward').textContent = partial ? '—' : String(result.totalReward);
+  $('statRegret').textContent = fmt(partial ? result.regretSeries[upto - 1] : result.finalRegret, 2);
+  $('statOracle').textContent = fmt(result.oracleExpected, 1);
+  $('statBestShare').textContent = fmt(result.bestPullShare * 100, 1) + '%';
+  drawRegretChart(result.regretSeries, upto);
+  renderPullBars(result, upto);
+}
+
+function runFromUI(){
+  stopReplay();
+  var steps = Math.min(100000, Math.max(10, Math.floor(parseFloat($('stepsInput').value) || 1000)));
+  var seed = Math.floor(parseFloat($('seedInput').value) || 0);
+  var params = readParams();
+  var result = simulate(Object.assign({
+    probs: state.probs, strategy: $('strategySel').value, steps: steps, seed: seed
+  }, params));
+  state.lastResult = result;
+  $('replayBtn').disabled = false;
+  showResult(result);
+  return result;
+}
+
+function stopReplay(){
+  if(state.replayTimer){ clearInterval(state.replayTimer); state.replayTimer = null; }
+  $('stopReplayBtn').classList.add('hidden');
+  $('replayBtn').classList.remove('hidden');
+}
+function startReplay(){
+  var result = state.lastResult;
+  if(!result) return;
+  stopReplay();
+  $('replayBtn').classList.add('hidden');
+  $('stopReplayBtn').classList.remove('hidden');
+  var frame = 0, frames = 90;
+  state.replayTimer = setInterval(function(){
+    frame++;
+    var upto = Math.max(1, Math.floor(result.steps * frame / frames));
+    showResult(result, upto);
+    if(frame >= frames){ stopReplay(); showResult(result); }
+  }, 40);
+}
+
+function runMonteCarloFromUI(){
+  var runs = Math.min(5000, Math.max(10, Math.floor(parseFloat($('mcRunsInput').value) || 200)));
+  var steps = Math.min(20000, Math.max(10, Math.floor(parseFloat($('mcStepsInput').value) || 1000)));
+  var seed = Math.floor(parseFloat($('seedInput').value) || 0);
+  var params = readParams();
+  var results = monteCarlo(Object.assign({
+    probs: state.probs, runs: runs, steps: steps, seed: seed
+  }, params));
+  state.lastMonteCarlo = results;
+  var best = STRATEGIES.reduce(function(a, b){
+    return results[a].meanRegret <= results[b].meanRegret ? a : b;
+  });
+  var html = '<table><thead><tr><th>策略</th><th>平均後悔值</th><th>後悔值 SD</th>' +
+    '<th>平均總獎勵</th><th>最佳臂比例</th></tr></thead><tbody>';
+  STRATEGIES.forEach(function(s){
+    var r = results[s];
+    html += '<tr><td>' + STRATEGY_NAMES[s] + (s === best ? ' <span class="winner">🏆</span>' : '') + '</td>' +
+      '<td>' + fmt(r.meanRegret, 2) + '</td><td>' + fmt(r.sdRegret, 2) + '</td>' +
+      '<td>' + fmt(r.meanReward, 1) + '</td><td>' + fmt(r.meanBestShare * 100, 1) + '%</td></tr>';
+  });
+  html += '</tbody></table>' +
+    '<p class="note">每種策略各跑 ' + runs + ' 次、每次 ' + steps + ' 步；全知者期望獎勵 = ' +
+    fmt(steps * Math.max.apply(null, state.probs), 1) + '。後悔值越低越好。</p>';
+  $('mcResult').innerHTML = html;
+  return results;
+}
+
+function syncStrategyUI(){
+  var s = $('strategySel').value;
+  STRATEGIES.forEach(function(x){
+    $('params-' + x).classList.toggle('hidden', x !== s);
+  });
+  $('formulaBox').innerHTML = FORMULAS[s];
+}
+
+function init(){
+  renderArms();
+  syncStrategyUI();
+  drawRegretChart(null);
+  $('addArmBtn').addEventListener('click', function(){
+    if(state.probs.length < 10){ state.probs.push(0.5); renderArms(); }
+  });
+  document.querySelectorAll('[data-preset]').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      state.probs = PRESETS[btn.getAttribute('data-preset')].slice();
+      renderArms();
+    });
+  });
+  $('strategySel').addEventListener('change', syncStrategyUI);
+  $('runBtn').addEventListener('click', runFromUI);
+  $('replayBtn').addEventListener('click', startReplay);
+  $('stopReplayBtn').addEventListener('click', function(){
+    stopReplay();
+    if(state.lastResult) showResult(state.lastResult);
+  });
+  $('mcBtn').addEventListener('click', runMonteCarloFromUI);
+}
+init();
+
+window.__app = {
+  mulberry32: mulberry32,
+  randBeta: randBeta,
+  simulate: simulate,
+  monteCarlo: monteCarlo,
+  runFromUI: runFromUI,
+  runMonteCarloFromUI: runMonteCarloFromUI,
+  state: state,
+  STRATEGIES: STRATEGIES
+};
+})();
+</script>
+</body>
+</html>
